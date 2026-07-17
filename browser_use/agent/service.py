@@ -86,6 +86,81 @@ from browser_use.utils import (
 logger = logging.getLogger(__name__)
 
 
+# Static "Search Test Codes" reference table from the PA form (Lab, Test, Urgency,
+# Configuration) -> (Internal Test Code, CPT string in the form's scored format).
+# Used to append the required-but-not-in-EHR test/CPT codes to the captured record
+# so the executor does not have to open the modal and can enter them exactly.
+_PA_TEST_CODES = {
+	('genedx', 'wes', 'regular', 'proband'): ('561b', '81415'),
+	('genedx', 'wes', 'regular', 'duo'): ('561e', '81415, 81416x1'),
+	('genedx', 'wes', 'regular', 'trio'): ('561a', '81415, 81416x2'),
+	('genedx', 'wes', 'expedited', 'proband'): ('896b', '81415'),
+	('genedx', 'wes', 'expedited', 'duo'): ('896e', '81415, 81416x1'),
+	('genedx', 'wes', 'expedited', 'trio'): ('896a', '81415, 81416x2'),
+	('genedx', 'wgs', 'regular', 'proband'): ('J744b', '81425'),
+	('genedx', 'wgs', 'regular', 'duo'): ('J744e', '81425x1, 81426x1'),
+	('genedx', 'wgs', 'regular', 'trio'): ('J744a', '81425x1, 81426x2'),
+	('genedx', 'wgs', 'expedited', 'proband'): ('TH78b', '81425'),
+	('genedx', 'wgs', 'expedited', 'duo'): ('TH78e', '81425x1, 81426x1'),
+	('genedx', 'wgs', 'expedited', 'trio'): ('TH78a', '81425x1, 81426x2'),
+	('labcorp', 'wes', 'regular', 'proband'): ('620024', '81415'),
+	('labcorp', 'wes', 'regular', 'duo'): ('620023', '81415; 81416'),
+	('labcorp', 'wes', 'regular', 'trio'): ('620022', '81415; 81416(x2)'),
+	('labcorp', 'wes', 'expedited', 'proband'): ('620024', '81415'),
+	('labcorp', 'wes', 'expedited', 'duo'): ('620024', '81415; 81416'),
+	('labcorp', 'wes', 'expedited', 'trio'): ('620024', '81415; 81416(x2)'),
+	('labcorp', 'wgs', 'regular', 'proband'): ('WGS003', '81425'),
+	('labcorp', 'wgs', 'regular', 'duo'): ('WGS008', '81425, 81426'),
+	('labcorp', 'wgs', 'regular', 'trio'): ('WGS001', '81425, 81426x2'),
+	('labcorp', 'wgs', 'expedited', 'proband'): ('WGS003X', '81425'),
+	('labcorp', 'wgs', 'expedited', 'duo'): ('WGS008X', '81425, 81426'),
+	('labcorp', 'wgs', 'expedited', 'trio'): ('WGS001X', '81425, 81426x2'),
+	('invitae', 'wes', 'regular', 'proband'): ('80001', '81415'),
+	('invitae', 'wes', 'regular', 'duo'): ('80002', '81415, 81416'),
+	('invitae', 'wes', 'regular', 'trio'): ('80003', '81415, 81416x2'),
+	('invitae', 'wes', 'expedited', 'proband'): ('80001', '81415'),
+	('invitae', 'wes', 'expedited', 'duo'): ('80002', '81415, 81416'),
+	('invitae', 'wes', 'expedited', 'trio'): ('80003', '81415, 81416x2'),
+	('ambry', 'wes', 'regular', 'proband'): ('9993', '81415'),
+	('ambry', 'wes', 'regular', 'duo'): ('9991', '81415, 81416'),
+	('ambry', 'wes', 'regular', 'trio'): ('9995', '81415, 81416x2'),
+	('ambry', 'wes', 'expedited', 'proband'): ('9999R', '81415'),
+	('ambry', 'wes', 'expedited', 'duo'): ('9999R', '81415, 81416'),
+	('ambry', 'wes', 'expedited', 'trio'): ('9999R', '81415, 81416x2'),
+}
+
+
+def _lookup_test_codes(record_text: str) -> str:
+	"""From captured EHR text, look up the required Internal Test Code + CPT string.
+
+	Returns a short block to append to the pinned record, or '' if not resolvable.
+	"""
+	import re as _re
+
+	def _find(pattern: str) -> str:
+		m = _re.search(pattern, record_text, _re.IGNORECASE)
+		return m.group(1).strip() if m else ''
+
+	test = _find(r'Test Type:\s*([A-Za-z]+)').lower()
+	config = _find(r'Configuration:\s*([A-Za-z]+)').lower()
+	urgency = _find(r'Urgency:\s*([A-Za-z]+)').lower()
+	# Lab name is the "Name:" inside the "Lab Information" section
+	lab = ''
+	seg = _re.search(r'Lab Information(.*?)(Test Information|$)', record_text, _re.IGNORECASE | _re.DOTALL)
+	if seg:
+		m = _re.search(r'Name:\s*([^\n]+)', seg.group(1))
+		if m:
+			lab = m.group(1).strip().lower()
+	entry = _PA_TEST_CODES.get((lab, test, urgency, config))
+	if not entry:
+		return ''
+	return (
+		f"\n\nLOOKED-UP FROM TEST CODES REFERENCE (for {lab} / {test.upper()} / "
+		f"{urgency} / {config}) — enter these exactly:\n"
+		f"  Internal Test Code = {entry[0]}\n  CPT Codes = {entry[1]}"
+	)
+
+
 def log_response(response: AgentOutput, registry=None, logger=None) -> None:
 	"""Utility function to log the model's response."""
 
@@ -1118,12 +1193,13 @@ class Agent(Generic[Context, AgentStructuredOutput]):
 					if 'Patient Information' in _text:
 						_text = _text[_text.index('Patient Information') :]
 					if _text:
+						_lookup = _lookup_test_codes(_text)
 						_mm.pinned_record = (
 							"CAPTURED EHR PATIENT RECORD — you have already opened this patient's "
 							'full record (below). Use these EXACT values for every transcribed form '
 							'field (patient, subscriber, provider, lab, test, collection date). Do NOT '
 							'invent, guess, or alter them; if a value is not shown here, leave that '
-							'field blank.\n' + _text[:4000]
+							'field blank.\n' + _text[:4000] + _lookup
 						)
 						self.logger.info('📌 Pinned EHR patient record to persistent context')
 		except Exception as _e:
