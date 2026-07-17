@@ -1094,6 +1094,41 @@ class Agent(Generic[Context, AgentStructuredOutput]):
 		else:
 			self.logger.debug('📸 Got browser state WITHOUT screenshot')
 
+		# --- Auto-capture the EHR patient record so it persists across navigation ---
+		# A weak model otherwise reads the EHR detail, navigates to the (separate)
+		# form page, and fabricates the provider/lab/patient values it can no longer
+		# see. Once the full detail is on screen, pin its real text into context so
+		# it stays visible while the form is filled. Best-effort; never breaks a step.
+		try:
+			_url = browser_state_summary.url or ''
+			_mm = self._message_manager
+			if '/ehr' in _url and not getattr(_mm, 'pinned_record', ''):
+				_rep = ''
+				try:
+					_rep = browser_state_summary.dom_state.llm_representation()
+				except Exception:
+					_rep = ''
+				if 'Provider Information' in _rep and 'Lab Information' in _rep:
+					_cdp = await self.browser_session.get_or_create_cdp_session()
+					_res = await _cdp.cdp_client.send.Runtime.evaluate(
+						params={'expression': 'document.body.innerText', 'returnByValue': True},
+						session_id=_cdp.session_id,
+					)
+					_text = ((_res.get('result') or {}).get('value') or '').strip()
+					if 'Patient Information' in _text:
+						_text = _text[_text.index('Patient Information') :]
+					if _text:
+						_mm.pinned_record = (
+							"CAPTURED EHR PATIENT RECORD — you have already opened this patient's "
+							'full record (below). Use these EXACT values for every transcribed form '
+							'field (patient, subscriber, provider, lab, test, collection date). Do NOT '
+							'invent, guess, or alter them; if a value is not shown here, leave that '
+							'field blank.\n' + _text[:4000]
+						)
+						self.logger.info('📌 Pinned EHR patient record to persistent context')
+		except Exception as _e:
+			self.logger.debug(f'EHR auto-capture skipped: {_e}')
+
 		# Check for new downloads after getting browser state (catches PDF auto-downloads and previous step downloads)
 		await self._check_and_update_downloads(f'Step {self.state.n_steps}: after getting browser state')
 

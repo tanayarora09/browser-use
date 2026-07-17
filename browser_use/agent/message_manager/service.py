@@ -142,6 +142,9 @@ class MessageManager:
 		self.sensitive_data = sensitive_data
 		self.last_input_messages = []
 		self.last_state_message_text: str | None = None
+		# Persistent record pinned into every state message (e.g. a captured EHR
+		# patient record) so it survives page navigation. Set by the agent.
+		self.pinned_record: str = ''
 		# Only initialize messages if state is empty
 		if len(self.state.history.get_messages()) == 0:
 			self._set_message_with_type(self.system_prompt, 'system')
@@ -474,13 +477,23 @@ class MessageManager:
 		# Use vision in the user message if screenshots are included
 		effective_use_vision = len(screenshots) > 0
 
+		# Inject any pinned record (e.g. the captured EHR patient record) so it
+		# persists in every state message, surviving navigation to other pages.
+		read_state_description = self.state.read_state_description
+		if self.pinned_record:
+			read_state_description = (
+				f'{self.pinned_record}\n\n{read_state_description}'.strip('\n')
+				if read_state_description
+				else self.pinned_record
+			)
+
 		# Create single state message with all content
 		assert browser_state_summary
 		state_message = AgentMessagePrompt(
 			browser_state_summary=browser_state_summary,
 			file_system=self.file_system,
 			agent_history_description=self.agent_history_description,
-			read_state_description=self.state.read_state_description,
+			read_state_description=read_state_description,
 			task=self.task,
 			include_attributes=self.include_attributes,
 			step_info=step_info,
