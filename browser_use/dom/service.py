@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import time
 from typing import TYPE_CHECKING, Any
@@ -1046,6 +1047,73 @@ class DomService:
 
 		return enhanced_dom_tree_node, timing_info
 
+	_FORM_VALUE_JS = """(() => {
+  const values = {};
+  const counts = {};
+  const seen = new Set();
+  const collect = (root) => {
+    if (!root || seen.has(root)) return;
+    seen.add(root);
+    root.querySelectorAll('input, textarea, select').forEach((el) => {
+      const type = (el.type || '').toLowerCase();
+      if (type === 'password' || type === 'checkbox' || type === 'radio' || type === 'file') return;
+      const key = el.id || el.name;
+      if (!key) return;
+      counts[key] = (counts[key] || 0) + 1;
+      if (el.value) values[key] = String(el.value).slice(0, 120);
+    });
+    root.querySelectorAll('*').forEach((el) => { if (el.shadowRoot) collect(el.shadowRoot); });
+  };
+  collect(document);
+  // A key shared by several controls (e.g. the repeated rows of a dynamic list)
+  // cannot be matched back to one element, so it is dropped rather than guessed.
+  Object.keys(counts).forEach((key) => { if (counts[key] > 1) delete values[key]; });
+  return JSON.stringify(values);
+})()"""
+
+	async def _annotate_form_values(self, root: EnhancedDOMTreeNode, target_id: TargetID | None) -> None:
+		"""Copy each form control's LIVE value into its serialized attributes.
+
+		Text typed into a field updates the element's `value` property but never its
+		`value` HTML attribute, and these controls carry no snapshot node, so the
+		serialized element list shows a filled field exactly like an empty one. An
+		agent reading only that list cannot confirm its own input landed and re-types
+		fields it has already filled. One evaluate per step is far cheaper than the
+		screenshot that would otherwise be needed to see the same thing.
+
+		Only controls whose id/name identifies exactly one element are annotated.
+		"""
+		try:
+			cdp_session = await self.browser_session.get_or_create_cdp_session(target_id=target_id, focus=False)
+			result = await asyncio.wait_for(
+				cdp_session.cdp_client.send.Runtime.evaluate(
+					params={'expression': self._FORM_VALUE_JS, 'returnByValue': True},
+					session_id=cdp_session.session_id,
+				),
+				timeout=3.0,
+			)
+			values: dict[str, str] = json.loads((result.get('result') or {}).get('value') or '{}')
+		except Exception as e:
+			self.logger.debug(f'Could not read live form values: {e}')
+			return
+		if not values:
+			return
+
+		def annotate(node: EnhancedDOMTreeNode) -> None:
+			if node.tag_name and node.tag_name.lower() in ('input', 'textarea', 'select') and node.attributes:
+				key = node.attributes.get('id') or node.attributes.get('name')
+				value = values.get(key) if key else None
+				if value:
+					node.attributes['value'] = value
+			for child in node.children_nodes or ():
+				annotate(child)
+			for shadow_root in node.shadow_roots or ():
+				annotate(shadow_root)
+			if node.content_document is not None:
+				annotate(node.content_document)
+
+		annotate(root)
+
 	@observe_debug(ignore_input=True, ignore_output=True, name='get_serialized_dom_tree')
 	async def get_serialized_dom_tree(
 		self, previous_cached_state: SerializedDOMState | None = None
@@ -1069,6 +1137,8 @@ class DomService:
 			target_id=self.browser_session.agent_focus_target_id,
 			all_frames=None,  # Lazy - will fetch if needed
 		)
+
+		await self._annotate_form_values(enhanced_dom_tree, self.browser_session.agent_focus_target_id)
 
 		# Add sub-timings from DOM tree construction
 		timing_info.update(dom_tree_timing)
