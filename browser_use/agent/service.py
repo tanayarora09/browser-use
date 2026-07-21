@@ -85,6 +85,29 @@ from browser_use.utils import (
 
 logger = logging.getLogger(__name__)
 
+# Actions dropped from the default registry. Every registered action ships its JSON schema
+# in the input of every step, so the ones a page-driving agent never needs are pure overhead.
+# Kept: done, navigate, click, input, select_dropdown, scroll, wait.
+DEFAULT_EXCLUDED_ACTIONS = (
+	'search',
+	'go_back',
+	'upload_file',
+	'switch',
+	'close',
+	'extract',
+	'search_page',
+	'find_elements',
+	'send_keys',
+	'find_text',
+	'screenshot',
+	'save_as_pdf',
+	'dropdown_options',
+	'write_file',
+	'replace_file',
+	'read_file',
+	'evaluate',
+)
+
 
 def log_response(response: AgentOutput, registry=None, logger=None) -> None:
 	"""Utility function to log the model's response."""
@@ -314,8 +337,13 @@ class Agent(Generic[Context, AgentStructuredOutput]):
 		elif controller is not None:
 			self.tools = controller
 		else:
+			# Form-filling agents only ever need navigation, pointer, keyboard and dropdown
+			# actions. Every other registered action still costs its JSON schema in the input
+			# of every single step, so the default registry is trimmed to the useful set.
+			exclude_actions = list(DEFAULT_EXCLUDED_ACTIONS)
 			# Exclude screenshot tool when use_vision is not auto
-			exclude_actions = ['screenshot'] if use_vision != 'auto' else []
+			if use_vision != 'auto' and 'screenshot' not in exclude_actions:
+				exclude_actions.append('screenshot')
 			self.tools = Tools(exclude_actions=exclude_actions, display_files_in_done_text=display_files_in_done_text)
 
 		# Enforce screenshot exclusion when use_vision != 'auto', even if user passed custom tools
