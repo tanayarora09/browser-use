@@ -204,7 +204,9 @@ class Agent(Generic[Context, AgentStructuredOutput]):
 		max_history_items: int | None = None,
 		page_extraction_llm: BaseChatModel | None = None,
 		fallback_llm: BaseChatModel | None = None,
-		use_judge: bool = True,
+		# The trajectory judge is a whole extra LLM call per episode, on the full
+		# trajectory, and nothing downstream consumes its verdict here.
+		use_judge: bool = False,
 		ground_truth: str | None = None,
 		judge_llm: BaseChatModel | None = None,
 		injected_agent_state: AgentState | None = None,
