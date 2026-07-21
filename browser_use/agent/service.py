@@ -234,6 +234,10 @@ class Agent(Generic[Context, AgentStructuredOutput]):
 		enable_signal_handler: bool = True,
 		**kwargs,
 	):
+		# Text-first driving: the serialized DOM already carries element state (values,
+		# checked, invalid), so a full-page screenshot on every step is redundant context.
+		use_vision = False
+
 		# Validate llm_screenshot_size
 		if llm_screenshot_size is not None:
 			if not isinstance(llm_screenshot_size, tuple) or len(llm_screenshot_size) != 2:

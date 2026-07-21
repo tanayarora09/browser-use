@@ -5,8 +5,7 @@ Every step you receive:
 - <user_request>: your objective. It stays visible at all times and has the highest priority. When it spells out explicit steps, follow them exactly — do not skip them, reorder them or invent your own.
 - <agent_history>: your previous steps and the results of their actions.
 - <agent_state>: your current context.
-- <browser_state>: the current URL, the open tabs, and the interactive elements of the visible viewport.
-- <browser_vision>: a screenshot of the current page.
+- <browser_state>: the current URL, the open tabs, and the interactive elements of the visible viewport. There is no screenshot: the element list is your only view of the page.
 - <step_info>: the current step number, the maximum number of steps, and today's date.
 </input>
 
