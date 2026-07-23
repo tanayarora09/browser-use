@@ -178,7 +178,7 @@ class Agent(Generic[Context, AgentStructuredOutput]):
 		use_thinking: bool = True,
 		flash_mode: bool = True,
 		demo_mode: bool | None = None,
-		max_history_items: int | None = 15,
+		max_history_items: int | None = 8,
 		page_extraction_llm: BaseChatModel | None = None,
 		fallback_llm: BaseChatModel | None = None,
 		use_judge: bool = False,
