@@ -192,7 +192,7 @@ class Agent(Generic[Context, AgentStructuredOutput]):
 		pricing_url: str | None = None,
 		display_files_in_done_text: bool = True,
 		include_tool_call_examples: bool = False,
-		vision_detail_level: Literal['auto', 'low', 'high'] = 'auto',
+		vision_detail_level: Literal['auto', 'low', 'high'] = 'low',
 		llm_timeout: int | None = None,
 		step_timeout: int = 180,
 		directly_open_url: bool = True,
