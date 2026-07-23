@@ -178,7 +178,7 @@ class Agent(Generic[Context, AgentStructuredOutput]):
 		use_thinking: bool = True,
 		flash_mode: bool = False,
 		demo_mode: bool | None = None,
-		max_history_items: int | None = None,
+		max_history_items: int | None = 10,  # PA onboarding: bound re-sent history (first + last 9) to cut input tokens on long submit episodes; the submit/withhold decision happens by ~step 5-10 (before this bites) and todo.md persists patient data
 		page_extraction_llm: BaseChatModel | None = None,
 		fallback_llm: BaseChatModel | None = None,
 		use_judge: bool = False,  # PA onboarding: judge is a NON-scored diagnostic (never sent to VM2); disabling it saves one image-heavy LLM call per episode
