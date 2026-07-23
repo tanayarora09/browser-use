@@ -388,7 +388,7 @@ class Agent(Generic[Context, AgentStructuredOutput]):
 			message_compaction = MessageCompactionSettings(enabled=message_compaction)
 
 		self.settings = AgentSettings(
-			use_vision=False,  # it14: run text-only; the serialized DOM fully describes the PA task (cost)
+			use_vision=use_vision,
 			vision_detail_level=vision_detail_level,
 			save_conversation_path=save_conversation_path,
 			save_conversation_path_encoding=save_conversation_path_encoding,
