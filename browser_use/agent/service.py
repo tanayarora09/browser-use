@@ -181,7 +181,7 @@ class Agent(Generic[Context, AgentStructuredOutput]):
 		max_history_items: int | None = None,
 		page_extraction_llm: BaseChatModel | None = None,
 		fallback_llm: BaseChatModel | None = None,
-		use_judge: bool = True,
+		use_judge: bool = False,  # PA onboarding: judge is a NON-scored diagnostic (never sent to VM2); disabling it saves one image-heavy LLM call per episode
 		ground_truth: str | None = None,
 		judge_llm: BaseChatModel | None = None,
 		injected_agent_state: AgentState | None = None,
