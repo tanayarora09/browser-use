@@ -1,3 +1,4 @@
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, TypeVar, overload
@@ -19,6 +20,30 @@ from browser_use.llm.schema import SchemaOptimizer
 from browser_use.llm.views import ChatInvokeCompletion, ChatInvokeUsage
 
 T = TypeVar('T', bound=BaseModel)
+
+
+def _first_json_value(content: str) -> Any:
+	"""Decode the first complete JSON value in a structured-output response.
+
+	Some OpenRouter models satisfy the json_schema response format and then keep
+	writing — a second copy of the object, a trailing note, or ``` fencing.
+	Validating the whole body rejects those responses even though the answer
+	itself is well formed, which costs the agent the entire step. Decoding just
+	the first value keeps the answer and ignores whatever follows it.
+	"""
+	text = content.strip()
+	if text.startswith('```'):
+		# ```json\n{...}\n```  ->  {...}
+		text = text.split('\n', 1)[-1] if '\n' in text else text.lstrip('`')
+		fence = text.rfind('```')
+		if fence != -1:
+			text = text[:fence]
+		text = text.strip()
+	start = text.find('{')
+	if start == -1:
+		raise ValueError(f'no JSON object in model response: {content[:200]!r}')
+	value, _end = json.JSONDecoder().raw_decode(text, start)
+	return value
 
 
 @dataclass
@@ -193,7 +218,7 @@ class ChatOpenRouter(BaseChatModel):
 					)
 				usage = self._get_usage(response)
 
-				parsed = output_format.model_validate_json(response.choices[0].message.content)
+				parsed = output_format.model_validate(_first_json_value(response.choices[0].message.content))
 
 				return ChatInvokeCompletion(
 					completion=parsed,
