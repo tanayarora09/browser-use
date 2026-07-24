@@ -21,6 +21,11 @@ from browser_use.llm.views import ChatInvokeCompletion, ChatInvokeUsage
 
 T = TypeVar('T', bound=BaseModel)
 
+# How many times one structured-output request may be re-issued before the step
+# is failed. Empty or unparseable answers come from the upstream provider the
+# router happened to pick, so a fresh request is usually a fresh route.
+_STRUCTURED_OUTPUT_ATTEMPTS = 3
+
 
 def _first_json_value(content: str) -> Any:
 	"""Decode the first complete JSON value in a structured-output response.
@@ -195,30 +200,53 @@ class ChatOpenRouter(BaseChatModel):
 					'schema': schema,
 				}
 
-				# Return structured response
-				response = await self.get_client().chat.completions.create(
-					model=self.model,
-					messages=openrouter_messages,
-					temperature=self.temperature,
-					top_p=self.top_p,
-					seed=self.seed,
-					response_format=ResponseFormatJSONSchema(
-						json_schema=response_format_schema,
-						type='json_schema',
-					),
-					extra_headers=extra_headers,
-					**(self.extra_body or {}),
-				)
+				# OpenRouter fans a model out over several upstream providers, and not
+				# all of them honour `response_format: json_schema` — the ones that do
+				# not answer with an empty message, and the router keeps an episode on
+				# the provider it picked, so a bad route poisons every call in that
+				# episode. Ask for providers that accept the request parameters, and
+				# re-issue the call if a response still comes back unusable (which also
+				# gives the router another chance to land somewhere that works) rather
+				# than failing the agent's step outright.
+				routed_body = {'provider': {'require_parameters': True}, **(self.extra_body or {})}
 
-				if response.choices[0].message.content is None:
+				response = None
+				content = None
+				last_error: Exception | None = None
+				for _attempt in range(_STRUCTURED_OUTPUT_ATTEMPTS):
+					response = await self.get_client().chat.completions.create(
+						model=self.model,
+						messages=openrouter_messages,
+						temperature=self.temperature,
+						top_p=self.top_p,
+						seed=self.seed,
+						response_format=ResponseFormatJSONSchema(
+							json_schema=response_format_schema,
+							type='json_schema',
+						),
+						extra_headers=extra_headers,
+						extra_body=routed_body,
+					)
+					raw = response.choices[0].message.content
+					if raw:
+						try:
+							content = _first_json_value(raw)
+							break
+						except (ValueError, json.JSONDecodeError) as e:
+							last_error = e
+					content = None
+
+				if content is None:
 					raise ModelProviderError(
-						message='Failed to parse structured output from model response',
+						message=f'Failed to parse structured output from model response '
+						f'after {_STRUCTURED_OUTPUT_ATTEMPTS} attempts'
+						+ (f': {last_error}' if last_error else ' (empty response)'),
 						status_code=500,
 						model=self.name,
 					)
 				usage = self._get_usage(response)
 
-				parsed = output_format.model_validate(_first_json_value(response.choices[0].message.content))
+				parsed = output_format.model_validate(content)
 
 				return ChatInvokeCompletion(
 					completion=parsed,
