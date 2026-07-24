@@ -176,7 +176,7 @@ class Agent(Generic[Context, AgentStructuredOutput]):
 		include_attributes: list[str] | None = None,
 		max_actions_per_step: int = 5,
 		use_thinking: bool = True,
-		flash_mode: bool = True,  # PA cost experiment (it15): tiny flash system prompt + memory/action-only output schema; ~4.7k fewer input tok/step. Revert if the confusion matrix regresses.
+		flash_mode: bool = False,  # it15 tried flash_mode: perfect confusion but a cost WASH (input -25% offset by completion +20% at 6x output price) and slower submit cases — reverted.
 		demo_mode: bool | None = None,
 		max_history_items: int | None = None,
 		page_extraction_llm: BaseChatModel | None = None,
