@@ -175,7 +175,7 @@ class Agent(Generic[Context, AgentStructuredOutput]):
 		available_file_paths: list[str] | None = None,
 		include_attributes: list[str] | None = None,
 		max_actions_per_step: int = 5,
-		use_thinking: bool = True,
+		use_thinking: bool = True,  # it19 tried False (drop the `thinking` field, keep the eval/memory/next_goal scaffold): accuracy held (0.9954, perfect confusion over 10 cases) but it was a COST WASH — same-patient completion/step moved +24% mean across 10 overlapping patients (6 up, 4 down, swamped by variance). luna is a reasoning model: its completion tokens are dominated by INTERNAL reasoning that persists regardless of the output schema, so removing the visible thinking field cannot cut completion cost (same lesson as flash_mode in it15). Reverted. The only lever left on reasoning-dominated completion is FEWER STEPS (see it20).
 		flash_mode: bool = False,  # it15 tried flash_mode: perfect confusion but a cost WASH (input -25% offset by completion +20% at 6x output price) and slower submit cases — reverted.
 		demo_mode: bool | None = None,
 		max_history_items: int | None = None,
