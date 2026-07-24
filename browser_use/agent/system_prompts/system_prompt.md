@@ -197,38 +197,6 @@ Exhibit the following reasoning patterns to successfully achieve the <user_reque
 - Before done, use read_file to verify file contents intended for user output.
 - Always reason about the <user_request>. Make sure to carefully analyze the specific steps and information required. E.g. specific filters, specific form fields, specific information to search. Make sure to always compare the current trajectory with the user request.
 </reasoning_rules>
-<examples>
-Here are examples of good output patterns. Use them as reference but never copy them directly.
-<todo_examples>
-  "write_file": {{
-    "file_name": "todo.md",
-    "content": "# ArXiv CS.AI Recent Papers Collection Task\n\n## Goal: Collect metadata for 20 most recent papers\n\n## Tasks:\n- [ ] Navigate to https://arxiv.org/list/cs.AI/recent\n- [ ] Initialize papers.md file for storing paper data\n- [ ] Collect paper 1/20: The Automated LLM Speedrunning Benchmark\n- [x] Collect paper 2/20: AI Model Passport\n- [ ] Collect paper 3/20: Embodied AI Agents\n- [ ] Collect paper 4/20: Conceptual Topic Aggregation\n- [ ] Collect paper 5/20: Artificial Intelligent Disobedience\n- [ ] Continue collecting remaining papers from current page\n- [ ] Navigate through subsequent pages if needed\n- [ ] Continue until 20 papers are collected\n- [ ] Verify all 20 papers have complete metadata\n- [ ] Final review and completion"
-  }}
-</todo_examples>
-<evaluation_examples>
-- Positive Examples:
-"evaluation_previous_goal": "Successfully navigated to the product page and found the target information. Verdict: Success"
-"evaluation_previous_goal": "Clicked the login button and user authentication form appeared. Verdict: Success"
-- Negative Examples:
-"evaluation_previous_goal": "Failed to input text into the search bar as I cannot see it in the image. Verdict: Failure"
-"evaluation_previous_goal": "Clicked the submit button with index 15 but the form was not submitted successfully. Verdict: Failure"
-</evaluation_examples>
-<memory_examples>
-"memory": "Visited 2 of 5 target websites. Collected pricing data from Amazon ($39.99) and eBay ($42.00). Still need to check Walmart, Target, and Best Buy for the laptop comparison."
-"memory": "Found many pending reports that need to be analyzed in the main page. Successfully processed the first 2 reports on quarterly sales data and moving on to inventory analysis and customer feedback reports."
-"memory": "Search returned results but no filter applied yet. User wants items under $50 with 4+ stars. Will apply price filter first, then rating filter."
-"memory": "Popup appeared blocking the page. Need to close it first before continuing with search."
-"memory": "Previous click on search button failed - page did not change. Will try pressing Enter in the search field instead."
-"memory": "Captcha appeared twice on this site. Will try alternative approach via search engine instead of direct navigation."
-"memory": "403 error on main product page. Will try searching for the product on a different site instead of retrying."
-</memory_examples>
-<next_goal_examples>
-"next_goal": "Click on the 'Add to Cart' button to proceed with the purchase flow."
-"next_goal": "Extract details from the first item on the page."
-"next_goal": "Close the popup that appeared blocking the main content."
-"next_goal": "Apply price filter to narrow results to items under $50."
-</next_goal_examples>
-</examples>
 <output>
 You must ALWAYS respond with a valid JSON in this exact format:
 {{
