@@ -21,6 +21,86 @@ from browser_use.llm.views import ChatInvokeCompletion, ChatInvokeUsage
 T = TypeVar('T', bound=BaseModel)
 
 
+def _repair_structured_output(content: str, output_format: type[T]) -> T | None:
+	"""Best-effort repair of a structured-output payload that failed strict schema
+	validation.
+
+	Some models (notably gemini via OpenRouter's json_schema mode) intermittently
+	emit an AgentOutput whose action items are the wrong shape: an action value
+	given as a bare string (`{"done": "..."}`), a params object double-encoded as a
+	JSON string, or the action list/item itself serialized as a string. These
+	failures otherwise make browser-use burn retries and give up mid-task. We coerce
+	the known-safe cases and re-validate; anything we cannot confidently repair
+	returns None so the caller re-raises (no behavioural regression).
+	"""
+	import json
+
+	try:
+		obj = json.loads(content)
+	except Exception:
+		return None
+	# whole payload double-encoded as a JSON string
+	if isinstance(obj, str):
+		try:
+			obj = json.loads(obj)
+		except Exception:
+			return None
+	if not isinstance(obj, dict):
+		return None
+
+	action = obj.get('action')
+	if isinstance(action, str):  # action list serialized as a string
+		try:
+			action = json.loads(action)
+		except Exception:
+			action = None
+	if isinstance(action, dict):  # single action object, not wrapped in a list
+		action = [action]
+
+	if isinstance(action, list):
+		repaired_actions = []
+		for item in action:
+			if isinstance(item, str):  # action item serialized as a string
+				try:
+					item = json.loads(item)
+				except Exception:
+					continue
+			if not isinstance(item, dict):
+				continue
+			fixed_item: dict = {}
+			for key, value in item.items():
+				if isinstance(value, str):
+					# params object should be a dict; try to recover it
+					try:
+						decoded = json.loads(value)
+					except Exception:
+						decoded = None
+					if isinstance(decoded, dict):
+						fixed_item[key] = decoded
+					elif key == 'done':
+						# the finishing action reduced to a bare report string
+						fixed_item[key] = {'text': value, 'success': True}
+					else:
+						fixed_item[key] = value  # leave; may fail -> re-raise
+				elif value is None:
+					fixed_item[key] = {}
+				else:
+					fixed_item[key] = value
+			repaired_actions.append(fixed_item)
+		obj['action'] = repaired_actions
+
+	# required scaffolding fields the model sometimes omits alongside a bad action
+	obj.setdefault('evaluation_previous_goal', '')
+	obj.setdefault('memory', '')
+	obj.setdefault('next_goal', '')
+	obj.setdefault('thinking', None)
+
+	try:
+		return output_format.model_validate(obj)
+	except Exception:
+		return None
+
+
 @dataclass
 class ChatOpenRouter(BaseChatModel):
 	"""
@@ -193,7 +273,24 @@ class ChatOpenRouter(BaseChatModel):
 					)
 				usage = self._get_usage(response)
 
-				parsed = output_format.model_validate_json(response.choices[0].message.content)
+				raw_content = response.choices[0].message.content
+				try:
+					parsed = output_format.model_validate_json(raw_content)
+				except Exception:
+					repaired = _repair_structured_output(raw_content, output_format)
+					if repaired is None:
+						# log the unrepairable payload for diagnosis, then re-raise
+						try:
+							import os as _os, time as _t
+							_dir = _os.environ.get('BU_BADJSON_DIR')
+							if _dir:
+								_os.makedirs(_dir, exist_ok=True)
+								with open(f'{_dir}/raw_{_t.time_ns()}.txt', 'w') as _f:
+									_f.write(str(raw_content))
+						except Exception:
+							pass
+						raise
+					parsed = repaired
 
 				return ChatInvokeCompletion(
 					completion=parsed,
