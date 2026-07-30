@@ -1,4 +1,3 @@
-import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, TypeVar, overload
@@ -20,34 +19,6 @@ from browser_use.llm.schema import SchemaOptimizer
 from browser_use.llm.views import ChatInvokeCompletion, ChatInvokeUsage
 
 T = TypeVar('T', bound=BaseModel)
-
-
-def _repair_structured_output(content: str, output_format: type[T]) -> T | None:
-	"""Best-effort repair of a structurally-invalid structured response.
-
-	onboarder: gemini-2.5-flash intermittently pads the `action` array with empty
-	or all-null items, so ActionModelUnion validation fails ("Input should be a
-	valid dictionary ... PydanticUndefined") and the whole agent step errors out,
-	burning a max_failures slot. Drop those junk action items and re-validate;
-	returns the repaired object or None if it still cannot be parsed.
-	"""
-	try:
-		data = json.loads(content)
-	except (ValueError, TypeError):
-		return None
-	if not isinstance(data, dict):
-		return None
-	actions = data.get('action')
-	if not isinstance(actions, list):
-		return None
-	cleaned = [a for a in actions if isinstance(a, dict) and any(v is not None for v in a.values())]
-	if not cleaned or cleaned == actions:
-		return None
-	data['action'] = cleaned
-	try:
-		return output_format.model_validate(data)
-	except (ValidationError, ValueError):
-		return None
 
 
 @dataclass
@@ -180,7 +151,7 @@ class ChatOpenRouter(BaseChatModel):
 					top_p=self.top_p,
 					seed=self.seed,
 					extra_headers=extra_headers,
-					**(self.extra_body or {}),
+					extra_body={**(self.extra_body or {}), 'reasoning': {'max_tokens': 1024}},
 				)
 
 				usage = self._get_usage(response)
@@ -199,18 +170,19 @@ class ChatOpenRouter(BaseChatModel):
 					'schema': schema,
 				}
 
-				# onboarder: some models (e.g. gemini-2.5-flash) intermittently return a
-				# TRUNCATED structured response (valid HTTP 200 but the JSON is cut off,
-				# so model_validate_json raises "EOF while parsing"). A single glitch
-				# would fail the whole agent step and, in a streak, kill the episode via
-				# max_failures. Retry the call a few times before surfacing the error, and
-				# ACCUMULATE usage across every attempt so the reported cost stays truthful
-				# (each attempt still bills its input tokens).
+				# onboarder: gemini-2.5-flash is a reasoning model whose UNBOUNDED internal
+				# reasoning intermittently consumes the whole output budget, leaving the
+				# structured JSON truncated ("EOF while parsing") — the dominant instability.
+				# Capping the reasoning budget (via OpenRouter's `reasoning.max_tokens`)
+				# makes it reason briefly and then reliably emit complete JSON. A small
+				# retry loop stays as a safety net for any residual glitch, accumulating
+				# usage across attempts so the reported cost stays truthful.
+				reasoning_cap = {**(self.extra_body or {}), 'reasoning': {'max_tokens': 1024}}
 				agg_prompt = 0
 				agg_prompt_cached = 0
 				agg_completion = 0
 				last_err: Exception | None = None
-				for _attempt in range(5):
+				for _attempt in range(3):
 					response = await self.get_client().chat.completions.create(
 						model=self.model,
 						messages=openrouter_messages,
@@ -222,7 +194,7 @@ class ChatOpenRouter(BaseChatModel):
 							type='json_schema',
 						),
 						extra_headers=extra_headers,
-						**(self.extra_body or {}),
+						extra_body=reasoning_cap,
 					)
 					attempt_usage = self._get_usage(response)
 					if attempt_usage is not None:
@@ -235,12 +207,8 @@ class ChatOpenRouter(BaseChatModel):
 						try:
 							parsed = output_format.model_validate_json(content)
 						except (ValidationError, ValueError) as e:
-							last_err = e  # truncated / malformed JSON
-							# try to salvage a padded-action-array response before retrying
-							repaired = _repair_structured_output(content, output_format)
-							if repaired is None:
-								continue
-							parsed = repaired
+							last_err = e  # truncated / malformed JSON — retry
+							continue
 						usage = ChatInvokeUsage(
 							prompt_tokens=agg_prompt,
 							prompt_cached_tokens=(agg_prompt_cached or None),
