@@ -69,7 +69,7 @@ class AgentSettings(BaseModel):
 	extend_system_message: str | None = None
 	include_attributes: list[str] | None = DEFAULT_INCLUDE_ATTRIBUTES
 	max_actions_per_step: int = 5
-	use_thinking: bool = False  # onboarder: see service.py Agent.__init__ — drop truncation-prone free-text thinking field
+	use_thinking: bool = True
 	flash_mode: bool = False  # If enabled, disables evaluation_previous_goal and next_goal, and sets use_thinking = False
 	use_judge: bool = False  # onboarder: judge is an extra LLM call that never affects scoring — off to save tokens
 	ground_truth: str | None = None  # Ground truth answer or criteria for judge validation
