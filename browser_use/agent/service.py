@@ -181,7 +181,7 @@ class Agent(Generic[Context, AgentStructuredOutput]):
 		max_history_items: int | None = None,
 		page_extraction_llm: BaseChatModel | None = None,
 		fallback_llm: BaseChatModel | None = None,
-		use_judge: bool = True,
+		use_judge: bool = False,  # onboarder: judge is an extra LLM call that never affects scoring — off to save tokens
 		ground_truth: str | None = None,
 		judge_llm: BaseChatModel | None = None,
 		injected_agent_state: AgentState | None = None,

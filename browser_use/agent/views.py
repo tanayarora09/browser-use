@@ -71,7 +71,7 @@ class AgentSettings(BaseModel):
 	max_actions_per_step: int = 5
 	use_thinking: bool = True
 	flash_mode: bool = False  # If enabled, disables evaluation_previous_goal and next_goal, and sets use_thinking = False
-	use_judge: bool = True
+	use_judge: bool = False  # onboarder: judge is an extra LLM call that never affects scoring — off to save tokens
 	ground_truth: str | None = None  # Ground truth answer or criteria for judge validation
 	max_history_items: int | None = None
 	message_compaction: MessageCompactionSettings | None = None
