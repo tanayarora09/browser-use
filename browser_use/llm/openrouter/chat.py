@@ -9,7 +9,7 @@ from openai.types.shared_params.response_format_json_schema import (
 	JSONSchema,
 	ResponseFormatJSONSchema,
 )
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from browser_use.llm.base import BaseChatModel
 from browser_use.llm.exceptions import ModelProviderError, ModelRateLimitError
@@ -170,34 +170,66 @@ class ChatOpenRouter(BaseChatModel):
 					'schema': schema,
 				}
 
-				# Return structured response
-				response = await self.get_client().chat.completions.create(
-					model=self.model,
-					messages=openrouter_messages,
-					temperature=self.temperature,
-					top_p=self.top_p,
-					seed=self.seed,
-					response_format=ResponseFormatJSONSchema(
-						json_schema=response_format_schema,
-						type='json_schema',
-					),
-					extra_headers=extra_headers,
-					**(self.extra_body or {}),
-				)
+				# onboarder: some models (e.g. gemini-2.5-flash) intermittently return a
+				# TRUNCATED structured response (valid HTTP 200 but the JSON is cut off,
+				# so model_validate_json raises "EOF while parsing"). A single glitch
+				# would fail the whole agent step and, in a streak, kill the episode via
+				# max_failures. Retry the call a few times before surfacing the error, and
+				# ACCUMULATE usage across every attempt so the reported cost stays truthful
+				# (each attempt still bills its input tokens).
+				agg_prompt = 0
+				agg_prompt_cached = 0
+				agg_completion = 0
+				last_err: Exception | None = None
+				for _attempt in range(5):
+					response = await self.get_client().chat.completions.create(
+						model=self.model,
+						messages=openrouter_messages,
+						temperature=self.temperature,
+						top_p=self.top_p,
+						seed=self.seed,
+						response_format=ResponseFormatJSONSchema(
+							json_schema=response_format_schema,
+							type='json_schema',
+						),
+						extra_headers=extra_headers,
+						**(self.extra_body or {}),
+					)
+					attempt_usage = self._get_usage(response)
+					if attempt_usage is not None:
+						agg_prompt += attempt_usage.prompt_tokens or 0
+						agg_prompt_cached += attempt_usage.prompt_cached_tokens or 0
+						agg_completion += attempt_usage.completion_tokens or 0
 
-				if response.choices[0].message.content is None:
-					raise ModelProviderError(
+					content = response.choices[0].message.content
+					if content:
+						try:
+							parsed = output_format.model_validate_json(content)
+						except (ValidationError, ValueError) as e:
+							last_err = e  # truncated / malformed JSON — retry
+							continue
+						usage = ChatInvokeUsage(
+							prompt_tokens=agg_prompt,
+							prompt_cached_tokens=(agg_prompt_cached or None),
+							prompt_cache_creation_tokens=None,
+							prompt_image_tokens=None,
+							completion_tokens=agg_completion,
+							total_tokens=agg_prompt + agg_completion,
+						)
+						return ChatInvokeCompletion(
+							completion=parsed,
+							usage=usage,
+						)
+					last_err = ModelProviderError(
 						message='Failed to parse structured output from model response',
 						status_code=500,
 						model=self.name,
 					)
-				usage = self._get_usage(response)
 
-				parsed = output_format.model_validate_json(response.choices[0].message.content)
-
-				return ChatInvokeCompletion(
-					completion=parsed,
-					usage=usage,
+				raise ModelProviderError(
+					message=f'Structured output truncated/invalid after retries: {last_err}',
+					status_code=500,
+					model=self.name,
 				)
 
 		except RateLimitError as e:
