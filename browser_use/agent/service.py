@@ -175,7 +175,7 @@ class Agent(Generic[Context, AgentStructuredOutput]):
 		available_file_paths: list[str] | None = None,
 		include_attributes: list[str] | None = None,
 		max_actions_per_step: int = 5,
-		use_thinking: bool = True,
+		use_thinking: bool = False,  # onboarder: gemini's long free-text `thinking` field truncates (EOF JSON) under real load; drop it, keep evaluation/memory/next_goal/planning
 		flash_mode: bool = False,
 		demo_mode: bool | None = None,
 		max_history_items: int | None = None,
