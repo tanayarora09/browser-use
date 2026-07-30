@@ -1,3 +1,4 @@
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, TypeVar, overload
@@ -19,6 +20,34 @@ from browser_use.llm.schema import SchemaOptimizer
 from browser_use.llm.views import ChatInvokeCompletion, ChatInvokeUsage
 
 T = TypeVar('T', bound=BaseModel)
+
+
+def _repair_structured_output(content: str, output_format: type[T]) -> T | None:
+	"""Best-effort repair of a structurally-invalid structured response.
+
+	onboarder: gemini-2.5-flash intermittently pads the `action` array with empty
+	or all-null items, so ActionModelUnion validation fails ("Input should be a
+	valid dictionary ... PydanticUndefined") and the whole agent step errors out,
+	burning a max_failures slot. Drop those junk action items and re-validate;
+	returns the repaired object or None if it still cannot be parsed.
+	"""
+	try:
+		data = json.loads(content)
+	except (ValueError, TypeError):
+		return None
+	if not isinstance(data, dict):
+		return None
+	actions = data.get('action')
+	if not isinstance(actions, list):
+		return None
+	cleaned = [a for a in actions if isinstance(a, dict) and any(v is not None for v in a.values())]
+	if not cleaned or cleaned == actions:
+		return None
+	data['action'] = cleaned
+	try:
+		return output_format.model_validate(data)
+	except (ValidationError, ValueError):
+		return None
 
 
 @dataclass
@@ -206,8 +235,12 @@ class ChatOpenRouter(BaseChatModel):
 						try:
 							parsed = output_format.model_validate_json(content)
 						except (ValidationError, ValueError) as e:
-							last_err = e  # truncated / malformed JSON — retry
-							continue
+							last_err = e  # truncated / malformed JSON
+							# try to salvage a padded-action-array response before retrying
+							repaired = _repair_structured_output(content, output_format)
+							if repaired is None:
+								continue
+							parsed = repaired
 						usage = ChatInvokeUsage(
 							prompt_tokens=agg_prompt,
 							prompt_cached_tokens=(agg_prompt_cached or None),
