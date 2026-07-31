@@ -71,9 +71,9 @@ class AgentSettings(BaseModel):
 	max_actions_per_step: int = 5
 	use_thinking: bool = True
 	flash_mode: bool = False  # If enabled, disables evaluation_previous_goal and next_goal, and sets use_thinking = False
-	use_judge: bool = True
+	use_judge: bool = False  # PA candidate (it2+): skip post-episode judge LLM call — never affects the score, pure cost
 	ground_truth: str | None = None  # Ground truth answer or criteria for judge validation
-	max_history_items: int | None = None
+	max_history_items: int | None = 8  # PA candidate (it2+): cap history to bound per-step context growth
 	message_compaction: MessageCompactionSettings | None = None
 	enable_planning: bool = True
 	planning_replan_on_stall: int = 3  # consecutive failures before replan nudge; 0 = disabled

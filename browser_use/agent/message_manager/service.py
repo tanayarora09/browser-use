@@ -460,13 +460,12 @@ class MessageManager:
 		# - True: Always include screenshot
 		# - False: Never include screenshot
 		include_screenshot = False
-		if use_vision is True:
-			# Always include screenshot when use_vision=True
-			include_screenshot = True
-		elif use_vision == 'auto':
-			# Only include screenshot if explicitly requested by action when use_vision="auto"
+		# PA candidate (it2+): vision disabled. The DOM text fully describes the PA
+		# form, and full-page screenshots dominated token cost (~1-5 images/LLM call).
+		# use_vision=True from remote_eval is intentionally ignored here; 'auto' still
+		# honors explicit per-action screenshot requests.
+		if use_vision == 'auto':
 			include_screenshot = include_screenshot_requested
-		# else: use_vision is False, never include screenshot (include_screenshot stays False)
 
 		if include_screenshot and browser_state_summary.screenshot:
 			screenshots.append(browser_state_summary.screenshot)
