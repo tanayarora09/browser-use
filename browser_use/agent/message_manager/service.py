@@ -460,11 +460,12 @@ class MessageManager:
 		# - True: Always include screenshot
 		# - False: Never include screenshot
 		include_screenshot = False
-		# PA candidate (it2+): vision disabled. The DOM text fully describes the PA
-		# form, and full-page screenshots dominated token cost (~1-5 images/LLM call).
-		# use_vision=True from remote_eval is intentionally ignored here; 'auto' still
-		# honors explicit per-action screenshot requests.
-		if use_vision == 'auto':
+		# PA candidate (it6): vision RE-ENABLED. The agent was confabulating the EHR
+		# record's field values (placeholders) when driving from DOM text alone; the
+		# vision-on baseline transcribed records correctly, so restore screenshots.
+		if use_vision is True:
+			include_screenshot = True
+		elif use_vision == 'auto':
 			include_screenshot = include_screenshot_requested
 
 		if include_screenshot and browser_state_summary.screenshot:
