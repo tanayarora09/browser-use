@@ -69,9 +69,14 @@ class SchemaOptimizer:
 							referenced_def = defs_lookup[ref_path]
 							flattened_ref = optimize_schema(referenced_def, defs_lookup)
 
-					# Skip minItems/min_items and default if requested (check BEFORE processing)
-					elif key in ('minItems', 'min_items') and remove_min_items:
-						continue  # Skip minItems/min_items
+					# Normalize Pydantic/json_schema_extra's snake_case spelling to JSON Schema.
+					# Some APIs reject unknown schema keywords instead of ignoring them.
+					elif key in ('minItems', 'min_items'):
+						if remove_min_items:
+							continue
+						optimized['minItems'] = (
+							value if not isinstance(value, (dict, list)) else optimize_schema(value, defs_lookup)
+						)
 					elif key == 'default' and remove_defaults:
 						continue  # Skip default values
 
@@ -92,8 +97,6 @@ class SchemaOptimizer:
 						'required',
 						'minimum',
 						'maximum',
-						'minItems',
-						'min_items',
 						'maxItems',
 						'pattern',
 						'default',

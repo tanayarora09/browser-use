@@ -3,7 +3,7 @@ Tests for the SchemaOptimizer to ensure it correctly processes and
 optimizes the schemas for agent actions without losing information.
 """
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from browser_use.agent.views import AgentOutput
 from browser_use.llm.schema import SchemaOptimizer
@@ -16,6 +16,10 @@ class ProductInfo(BaseModel):
 	price: str
 	title: str
 	rating: float | None = None
+
+
+class ItemList(BaseModel):
+	items: list[str] = Field(default_factory=list, json_schema_extra={'min_items': 1})
 
 
 def test_optimizer_preserves_all_fields_in_structured_done_action():
@@ -74,3 +78,24 @@ def test_gemini_schema_retains_required_fields():
 
 	required_fields = set(schema['required'])
 	assert {'price', 'title'}.issubset(required_fields), 'Mandatory fields must stay required for Gemini.'
+
+
+def test_optimizer_normalizes_snake_case_min_items():
+	"""Generated schemas must only contain the standard JSON Schema keyword."""
+	schema = SchemaOptimizer.create_optimized_json_schema(ItemList)
+
+	assert schema['properties']['items']['minItems'] == 1
+	assert 'min_items' not in schema['properties']['items']
+
+
+def test_optimizer_can_remove_openrouter_incompatible_annotations():
+	"""Strict gateway schemas can omit hints still enforced by Pydantic locally."""
+	schema = SchemaOptimizer.create_optimized_json_schema(
+		ItemList,
+		remove_min_items=True,
+		remove_defaults=True,
+	)
+
+	assert 'minItems' not in schema['properties']['items']
+	assert 'min_items' not in schema['properties']['items']
+	assert 'default' not in schema['properties']['items']
