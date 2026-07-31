@@ -73,7 +73,7 @@ class AgentSettings(BaseModel):
 	flash_mode: bool = False  # If enabled, disables evaluation_previous_goal and next_goal, and sets use_thinking = False
 	use_judge: bool = False  # PA candidate (it2+): skip post-episode judge LLM call — never affects the score, pure cost
 	ground_truth: str | None = None  # Ground truth answer or criteria for judge validation
-	max_history_items: int | None = 8  # PA candidate (it2+): cap history to bound per-step context growth
+	max_history_items: int | None = None  # PA candidate (it5+): unbounded — the agent must retain the exact EHR values it read early across ~40 form-filling steps; the it2 cap of 8 dropped them and caused placeholder/hallucinated fields
 	message_compaction: MessageCompactionSettings | None = None
 	enable_planning: bool = True
 	planning_replan_on_stall: int = 3  # consecutive failures before replan nudge; 0 = disabled
