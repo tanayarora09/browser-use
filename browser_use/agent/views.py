@@ -70,7 +70,7 @@ class AgentSettings(BaseModel):
 	include_attributes: list[str] | None = DEFAULT_INCLUDE_ATTRIBUTES
 	max_actions_per_step: int = 5
 	use_thinking: bool = True
-	flash_mode: bool = False  # If enabled, disables evaluation_previous_goal and next_goal, and sets use_thinking = False
+	flash_mode: bool = True  # PA candidate (it8+): compact 2.4K system prompt + no verbose thinking output — big token/cost cut; keeps the `memory` reasoning field
 	use_judge: bool = False  # PA candidate (it2+): skip post-episode judge LLM call — never affects the score, pure cost
 	ground_truth: str | None = None  # Ground truth answer or criteria for judge validation
 	max_history_items: int | None = None  # PA candidate (it5+): unbounded — the agent must retain the exact EHR values it read early across ~40 form-filling steps; the it2 cap of 8 dropped them and caused placeholder/hallucinated fields
