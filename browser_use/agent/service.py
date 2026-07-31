@@ -314,8 +314,18 @@ class Agent(Generic[Context, AgentStructuredOutput]):
 		elif controller is not None:
 			self.tools = controller
 		else:
-			# Exclude screenshot tool when use_vision is not auto
-			exclude_actions = ['screenshot'] if use_vision != 'auto' else []
+			# PA candidate (it3+): restrict the action space to the minimal set the PA
+			# form task actually needs — navigate, input, click, select_dropdown,
+			# dropdown_options, scroll, done. Removing the escape-hatch tools
+			# (evaluate/find_elements/search/extract/send_keys/tabs/file-ops/wait/
+			# go_back/screenshot) stops the agent from flailing with JS hacks on the
+			# form's final section, keeps it on the local app in a single tab, and cuts
+			# off-task token cost. See PROGRAM_TWOVM.md — the harness is a valid lever.
+			exclude_actions = [
+				'search', 'evaluate', 'find_elements', 'search_page', 'find_text',
+				'extract', 'switch', 'close', 'upload_file', 'save_as_pdf', 'screenshot',
+				'write_file', 'replace_file', 'read_file', 'send_keys', 'go_back', 'wait',
+			]
 			self.tools = Tools(exclude_actions=exclude_actions, display_files_in_done_text=display_files_in_done_text)
 
 		# Enforce screenshot exclusion when use_vision != 'auto', even if user passed custom tools
