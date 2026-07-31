@@ -67,7 +67,7 @@ GoToUrlAction = NavigateAction
 
 
 class ClickElementAction(BaseModel):
-	index: int | None = Field(default=None, ge=1, description='Element index from browser_state')
+	index: int | None = Field(default=None, description='Element index from browser_state')
 	coordinate_x: int | None = Field(default=None, description='Horizontal coordinate relative to viewport left edge')
 	coordinate_y: int | None = Field(default=None, description='Vertical coordinate relative to viewport top edge')
 	# expect_download: bool = Field(default=False, description='set True if expecting a download, False otherwise')  # moved to downloads_watchdog.py
@@ -77,11 +77,11 @@ class ClickElementAction(BaseModel):
 class ClickElementActionIndexOnly(BaseModel):
 	model_config = ConfigDict(title='ClickElementAction')
 
-	index: int = Field(ge=1, description='Element index from browser_state')
+	index: int = Field(description='Element index from browser_state')
 
 
 class InputTextAction(BaseModel):
-	index: int = Field(ge=0, description='from browser_state')
+	index: int = Field(description='from browser_state')
 	text: str = Field(description='Text to enter. With clear=True, text="" clears the field without typing.')
 	clear: bool = Field(default=True, description='Clear existing text before typing. Set to False to append instead.')
 
@@ -165,7 +165,7 @@ class SaveAsPdfAction(BaseModel):
 	)
 	print_background: bool = Field(default=True, description='Include background graphics and colors')
 	landscape: bool = Field(default=False, description='Use landscape orientation')
-	scale: float = Field(default=1.0, ge=0.1, le=2.0, description='Scale of the webpage rendering (0.1 to 2.0)')
+	scale: float = Field(default=1.0, description='Scale of the webpage rendering (0.1 to 2.0)')
 	paper_format: str = Field(
 		default='Letter',
 		description='Paper size: Letter, Legal, A4, A3, or Tabloid',
