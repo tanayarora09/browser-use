@@ -460,11 +460,16 @@ class MessageManager:
 		# - True: Always include screenshot
 		# - False: Never include screenshot
 		include_screenshot = False
-		# PA candidate (it6): vision RE-ENABLED. The agent was confabulating the EHR
-		# record's field values (placeholders) when driving from DOM text alone; the
-		# vision-on baseline transcribed records correctly, so restore screenshots.
+		# PA candidate (it10): vision ONLY on the EHR record page (/ehr). The agent
+		# needs the screenshot to read the patient record's detail text there (it
+		# ignores the DOM text and confabulates field values without vision), but
+		# everywhere else (login, the PA form) it drives from the DOM element list.
+		# Skipping the screenshot off /ehr removes the dominant per-step image-token
+		# cost while keeping record-reading accurate — the key lever to fit budget.
 		if use_vision is True:
-			include_screenshot = True
+			_url = browser_state_summary.url or ''
+			if '/ehr' in _url:
+				include_screenshot = True
 		elif use_vision == 'auto':
 			include_screenshot = include_screenshot_requested
 
