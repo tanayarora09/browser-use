@@ -316,6 +316,12 @@ class Agent(Generic[Context, AgentStructuredOutput]):
 		else:
 			# Exclude screenshot tool when use_vision is not auto
 			exclude_actions = ['screenshot'] if use_vision != 'auto' else []
+			# PA task hardening: this is a localhost-only UI task. The web-`search`
+			# action (Google/DuckDuckGo) and the raw-JS `evaluate` action are useless
+			# and actively harmful footguns here — weaker models mis-invoke them,
+			# hit the localhost security block, and spiral. Restrict the action space
+			# to on-page UI interactions (click/type/select/scroll/navigate/done).
+			exclude_actions = list(exclude_actions) + ['search', 'evaluate']
 			self.tools = Tools(exclude_actions=exclude_actions, display_files_in_done_text=display_files_in_done_text)
 
 		# Enforce screenshot exclusion when use_vision != 'auto', even if user passed custom tools
