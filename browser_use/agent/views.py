@@ -60,7 +60,7 @@ class AgentSettings(BaseModel):
 	"""Configuration options for the Agent"""
 
 	use_vision: bool | Literal['auto'] = True
-	vision_detail_level: Literal['auto', 'low', 'high'] = 'auto'
+	vision_detail_level: Literal['auto', 'low', 'high'] = 'high'
 	save_conversation_path: str | Path | None = None
 	save_conversation_path_encoding: str | None = 'utf-8'
 	max_failures: int = 5
