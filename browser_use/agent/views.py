@@ -42,7 +42,7 @@ class MessageCompactionSettings(BaseModel):
 	chars_per_token: float = 4.0
 	keep_last_items: int = 6
 	summary_max_chars: int = 6000
-	include_read_state: bool = False
+	include_read_state: bool = True
 	compaction_llm: BaseChatModel | None = None
 
 	@model_validator(mode='after')
