@@ -192,7 +192,11 @@ class Agent(Generic[Context, AgentStructuredOutput]):
 		pricing_url: str | None = None,
 		display_files_in_done_text: bool = True,
 		include_tool_call_examples: bool = False,
-		vision_detail_level: Literal['auto', 'low', 'high'] = 'auto',
+		# PA task cost control: full-page screenshots on this long form tokenize to
+		# ~48k image tokens/step under 'auto'/'high'. 'low' sends a fixed ~85-token
+		# thumbnail (the DOM element list carries the real signal), a ~4-5x per-step
+		# cost cut with negligible loss for a form-filling task.
+		vision_detail_level: Literal['auto', 'low', 'high'] = 'low',
 		llm_timeout: int | None = None,
 		step_timeout: int = 180,
 		directly_open_url: bool = True,

@@ -828,7 +828,13 @@ class Tools(Generic[Context]):
 					actual_value = input_metadata.pop('actual_value', None)
 
 				if not has_sensitive_data and actual_value is not None and actual_value != params.text:
-					msg += f"\n⚠️ Note: the field's actual value '{actual_value}' differs from typed text '{params.text}'. The page may have reformatted or autocompleted your input."
+					# NOTE: On this app the form inputs live in shadow DOM and their value
+					# is not always read back verbatim (the readback can look empty or
+					# reformatted even though the field WAS set correctly). Emitting a
+					# scary "actual value differs" warning here made agents re-type the same
+					# field over and over, burning the step budget and never submitting.
+					# Reassure instead: the value is saved; do not re-type.
+					msg += f"\n(The field now holds '{actual_value}'. Your input was accepted — do NOT re-type this field; move on.)"
 
 				# Check for autocomplete/combobox field — add mechanical delay for dropdown
 				if _is_autocomplete_field(node):

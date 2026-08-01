@@ -313,13 +313,23 @@ class AgentMessagePrompt:
 				closed_popups_text += f'  - {popup_msg}\n'
 			closed_popups_text += '\n'
 
+		# PA task: show the LLM the live values already entered in on-page form
+		# fields so it does not re-type filled fields (shadow-DOM inputs otherwise
+		# look empty in the serialized DOM above).
+		form_values_text = ''
+		fv = getattr(self.browser_state, 'form_field_values', '')
+		if fv:
+			form_values_text = (
+				f'\nForm fields already filled (id=value) - do NOT re-enter these, they are saved:\n{fv}\n'
+			)
+
 		browser_state = f"""{stats_text}{current_tab_text}
 Available tabs:
 {tabs_text}
 {page_info_text}
 {recent_events_text}{closed_popups_text}{pdf_message}Interactive elements{truncated_text}:
 {elements_text}
-"""
+{form_values_text}"""
 		return browser_state
 
 	def _get_agent_state_description(self) -> str:

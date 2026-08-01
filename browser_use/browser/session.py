@@ -1617,7 +1617,34 @@ class BrowserSession(BaseModel):
 		# The handler returns the BrowserStateSummary directly
 		result = await event.event_result(raise_if_none=True, raise_if_any=True)
 		assert result is not None and result.dom_state is not None
+		# PA task: read the LIVE values of on-page form fields (piercing shadow DOM)
+		# and attach them, so the LLM can see what it already typed and stop re-filling
+		# fields. Best-effort: never let this break state building.
+		try:
+			result.form_field_values = await self._read_form_field_values()
+		except Exception:
+			result.form_field_values = ''
 		return result
+
+	async def _read_form_field_values(self) -> str:
+		"""Return a compact 'id=value | ...' list of filled form fields, shadow DOM included."""
+		js = (
+			"(()=>{try{const o=[],s=new Set();const scan=(r)=>{if(!r||!r.querySelectorAll)return;"
+			"r.querySelectorAll('input,textarea,select').forEach(el=>{const t=(el.type||'').toLowerCase();"
+			"if(['password','hidden','submit','button','file'].includes(t))return;const k=el.id||el.name||'';"
+			"if(!k)return;let v='';if(el.tagName==='SELECT'){v=el.value;}"
+			"else if(t==='checkbox'||t==='radio'){if(el.checked)v='checked';}else{v=el.value;}"
+			"if(v&&String(v).trim()){const e=k+'='+String(v).trim();if(!s.has(e)){s.add(e);o.push(e);}}});"
+			"r.querySelectorAll('*').forEach(el=>{if(el.shadowRoot)scan(el.shadowRoot);});};"
+			"scan(document);return o.join(' | ');}catch(e){return '';}})()"
+		)
+		cdp = await self.get_or_create_cdp_session()
+		res = await cdp.cdp_client.send.Runtime.evaluate(
+			params={'expression': js, 'returnByValue': True, 'awaitPromise': True},
+			session_id=cdp.session_id,
+		)
+		val = (res.get('result') or {}).get('value')
+		return val if isinstance(val, str) else ''
 
 	async def get_state_as_text(self) -> str:
 		"""Get the browser state as text."""

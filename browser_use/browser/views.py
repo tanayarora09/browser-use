@@ -108,6 +108,10 @@ class BrowserStateSummary:
 	pending_network_requests: list[NetworkRequest] = field(default_factory=list)  # Currently loading network requests
 	pagination_buttons: list[PaginationButton] = field(default_factory=list)  # Detected pagination buttons
 	closed_popup_messages: list[str] = field(default_factory=list)  # Messages from auto-closed JavaScript dialogs
+	# PA task: current values of on-page form fields (incl. shadow DOM), read live
+	# each step so the LLM can SEE what it already entered and stop re-filling fields
+	# (shadow-DOM inputs don't echo their value into the serialized DOM otherwise).
+	form_field_values: str = ''
 
 
 @dataclass
